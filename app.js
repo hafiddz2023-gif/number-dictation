@@ -1163,6 +1163,30 @@
     toast('تم التصدير بصيغة Excel متوافقة.', 'success');
   }
 
+  const XLSX_CDN_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  let xlsxLoadPromise = null;
+
+  // The local vendor copy is preferred (works offline on localhost), but if
+  // it is missing from the deployed site (e.g. not uploaded to GitHub Pages),
+  // load SheetJS from its official CDN on demand instead of failing import.
+  function ensureXlsxLibrary() {
+    if (typeof XLSX !== 'undefined') return Promise.resolve(true);
+    if (!xlsxLoadPromise) {
+      xlsxLoadPromise = new Promise((resolve) => {
+        const script = document.createElement('script');
+        script.src = XLSX_CDN_URL;
+        script.async = true;
+        script.onload = () => resolve(typeof XLSX !== 'undefined');
+        script.onerror = () => {
+          xlsxLoadPromise = null;
+          resolve(false);
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return xlsxLoadPromise;
+  }
+
   function exportSheet(kind) {
     if (!state.rows.length) {
       toast('أضف رقمًا واحدًا على الأقل قبل التصدير.', 'warn');
@@ -1173,29 +1197,45 @@
       return;
     }
     const answers = kind === 'answers';
-    if (typeof XLSX === 'undefined') {
-      exportXlsFallback(answers);
+    const write = () => {
+      try {
+        exportXlsx(answers);
+      } catch (error) {
+        exportXlsFallback(answers);
+      }
+    };
+    if (typeof XLSX !== 'undefined') {
+      write();
       return;
     }
-    try {
-      exportXlsx(answers);
-    } catch (error) {
-      exportXlsFallback(answers);
-    }
+    ensureXlsxLibrary().then((loaded) => {
+      if (loaded) write();
+      else exportXlsFallback(answers);
+    });
   }
 
   function parseImportedExcel(arrayBuffer, fileName) {
     if (typeof XLSX === 'undefined') {
-      throw new Error('Excel library is unavailable');
+      throw new Error('لم تُحمّل مكتبة Excel. تأكد من وجود مجلد vendor في المستودع أو من اتصال الإنترنت، ثم أعد المحاولة.');
     }
-    const workbook = XLSX.read(arrayBuffer, {
-      type: 'array',
-      cellDates: true,
-      cellStyles: true,
-      cellNF: true,
-    });
-    if (!workbook.SheetNames.length) throw new Error('The workbook has no sheets');
-    return { workbook, fileName };
+    // Some real-world workbooks fail only when styles/dates are requested;
+    // retry with progressively simpler options before giving up.
+    const attempts = [
+      { type: 'array', cellDates: true, cellStyles: true, cellNF: true },
+      { type: 'array', cellDates: true },
+      { type: 'array' },
+    ];
+    let lastError = null;
+    for (const options of attempts) {
+      try {
+        const workbook = XLSX.read(arrayBuffer, options);
+        if (workbook.SheetNames.length) return { workbook, fileName };
+        lastError = new Error('الملف لا يحتوي على أي ورقة عمل');
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error('تعذرت قراءة الملف');
   }
 
   function getWorkbookWorksheet() {
@@ -1303,14 +1343,23 @@
 
     for (const cellElement of table.querySelectorAll('td[id^="workbookTable-"]')) {
       const address = cellElement.id.slice('workbookTable-'.length);
-      const position = XLSX.utils.decode_cell(address);
+      let position = null;
+      try {
+        position = XLSX.utils.decode_cell(address);
+      } catch (error) {
+        continue;
+      }
       const cell = worksheet[address];
       cellElement.dataset.address = address;
       cellElement.contentEditable = 'true';
       cellElement.tabIndex = 0;
       cellElement.setAttribute('role', 'gridcell');
       cellElement.setAttribute('aria-label', `الخلية ${address}`);
-      cellElement.style.cssText += ';' + getWorkbookCellStyle(cell);
+      try {
+        cellElement.style.cssText += ';' + getWorkbookCellStyle(cell);
+      } catch (error) {
+        /* styling is optional; keep the cell usable */
+      }
       const column = (worksheet['!cols'] || [])[position.c];
       if (column && column.wch) {
         cellElement.style.minWidth = `${Math.max(32, column.wch * 8)}px`;
@@ -1322,7 +1371,12 @@
     for (const rowElement of table.querySelectorAll('tr')) {
       const firstCell = rowElement.querySelector('[data-address]');
       if (!firstCell) continue;
-      const position = XLSX.utils.decode_cell(firstCell.dataset.address);
+      let position = null;
+      try {
+        position = XLSX.utils.decode_cell(firstCell.dataset.address);
+      } catch (error) {
+        continue;
+      }
       const rowHeader = document.createElement('th');
       rowHeader.className = 'xlsx-axis-row';
       rowHeader.textContent = String(position.r + 1);
@@ -1337,6 +1391,85 @@
     renderWorkbookTabs();
   }
 
+  // Simpler grid used only if the styled HTML rendering fails on an
+  // unusual workbook; it keeps selection, editing and dictation working.
+  function renderWorkbookSheetFallback() {
+    const worksheet = getWorkbookWorksheet();
+    if (!worksheet) return;
+    let range;
+    try {
+      range = worksheet['!ref'] ? XLSX.utils.decode_range(worksheet['!ref']) : {
+        s: { r: 0, c: 0 },
+        e: { r: 19, c: 9 },
+      };
+    } catch (error) {
+      range = { s: { r: 0, c: 0 }, e: { r: 19, c: 9 } };
+    }
+    const table = document.createElement('table');
+    table.className = 'xlsx-table';
+    table.dir = 'rtl';
+    const headRow = document.createElement('tr');
+    const corner = document.createElement('th');
+    corner.className = 'xlsx-axis-corner';
+    headRow.appendChild(corner);
+    for (let column = range.s.c; column <= range.e.c; column += 1) {
+      let label = '';
+      let value = column + 1;
+      while (value > 0) {
+        label = String.fromCharCode(65 + ((value - 1) % 26)) + label;
+        value = Math.floor((value - 1) / 26);
+      }
+      const header = document.createElement('th');
+      header.className = 'xlsx-axis-column';
+      header.textContent = label;
+      headRow.appendChild(header);
+    }
+    const thead = document.createElement('thead');
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    for (let r = range.s.r; r <= range.e.r; r += 1) {
+      const tr = document.createElement('tr');
+      const rowHeader = document.createElement('th');
+      rowHeader.className = 'xlsx-axis-row';
+      rowHeader.textContent = String(r + 1);
+      tr.appendChild(rowHeader);
+      for (let c = range.s.c; c <= range.e.c; c += 1) {
+        const address = XLSX.utils.encode_cell({ r, c });
+        const cell = worksheet[address];
+        const td = document.createElement('td');
+        td.dataset.address = address;
+        td.contentEditable = 'true';
+        td.tabIndex = 0;
+        td.setAttribute('role', 'gridcell');
+        td.setAttribute('aria-label', `الخلية ${address}`);
+        if (cell) {
+          try {
+            td.textContent = XLSX.utils.format_cell(cell);
+          } catch (error) {
+            td.textContent = cell.v == null ? '' : String(cell.v);
+          }
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    el.workbookSheet.replaceChildren(table);
+    el.workbookFileName.textContent = importedFileName;
+    el.workbookCellStatus.textContent = workbookStatusText(activeWorkbookCell);
+    selectWorkbookCell(activeWorkbookCell, false);
+    renderWorkbookTabs();
+  }
+
+  function renderActiveWorkbookSheet() {
+    try {
+      renderWorkbookSheet();
+    } catch (error) {
+      renderWorkbookSheetFallback();
+    }
+  }
+
   function renderWorkbookTabs() {
     el.workbookTabs.innerHTML = importedWorkbook.SheetNames.map((name) => (
       `<button class="workbook-tab${name === activeWorkbookSheet ? ' is-active' : ''}" type="button" data-sheet="${escapeHtml(name)}">${escapeHtml(name)}</button>`
@@ -1346,12 +1479,13 @@
   function openImportedWorkbook(parsed) {
     importedWorkbook = parsed.workbook;
     importedFileName = parsed.fileName;
-    activeWorkbookSheet = importedWorkbook.SheetNames[0];
+    activeWorkbookSheet = importedWorkbook.SheetNames.find((name) => importedWorkbook.Sheets[name])
+      || importedWorkbook.SheetNames[0];
     activeWorkbookCell = '';
     el.workbookView.hidden = false;
     $('.app-main').hidden = true;
     $('.topbar-tools').hidden = true;
-    renderWorkbookSheet();
+    renderActiveWorkbookSheet();
     toast('تم فتح ورقة العمل. اختر خلية وابدأ الإملاء.', 'success');
   }
 
@@ -1395,7 +1529,7 @@
     range.e.r = Math.max(range.e.r, position.r);
     range.e.c = Math.max(range.e.c, position.c);
     worksheet['!ref'] = XLSX.utils.encode_range(range);
-    if (outside) renderWorkbookSheet();
+    if (outside) renderActiveWorkbookSheet();
     return outside;
   }
 
@@ -1464,7 +1598,7 @@
       range.e.r = Math.max(range.e.r, nextPosition.r);
       range.e.c = Math.max(range.e.c, nextPosition.c);
       worksheet['!ref'] = XLSX.utils.encode_range(range);
-      renderWorkbookSheet();
+      renderActiveWorkbookSheet();
     }
     selectWorkbookCell(nextAddress, false);
     const nextCell = el.workbookSheet.querySelector(`[data-address="${nextAddress}"]`);
@@ -1482,17 +1616,30 @@
     const file = event.target.files && event.target.files[0];
     if (!file) return;
     try {
+      const loaded = await ensureXlsxLibrary();
+      if (!loaded) {
+        throw new Error('لم تُحمّل مكتبة Excel. تأكد من وجود مجلد vendor في المستودع أو من اتصال الإنترنت، ثم أعد المحاولة.');
+      }
       const buffer = await file.arrayBuffer();
       openImportedWorkbook(parseImportedExcel(buffer, file.name));
     } catch (error) {
-      toast(error && error.message ? `تعذر استيراد الملف: ${error.message}` : 'تعذر استيراد ملف Excel.', 'error', 8000);
+      console.error('Excel import failed:', error);
+      const detail = error && error.message
+        ? String(error.message).split('\n')[0]
+        : 'خطأ غير معروف';
+      toast(`تعذر استيراد «${file.name}»: ${detail}. تأكد أن الملف بصيغة Excel غير محمية بكلمة مرور (xlsx أو xls أو csv)، وجرّب حفظه من Excel بهذه الصيغة ثم أعد المحاولة. إن استمر الخطأ انسخ هذه الرسالة للمساعدة.`, 'error', 15000);
     } finally {
       event.target.value = '';
     }
   }
 
-  function saveImportedWorkbook() {
+  async function saveImportedWorkbook() {
     if (!importedWorkbook) return;
+    const loaded = await ensureXlsxLibrary();
+    if (!loaded) {
+      toast('لم تُحمّل مكتبة Excel. تأكد من الاتصال بالإنترنت ثم أعد المحاولة.', 'error', 8000);
+      return;
+    }
     const baseName = importedFileName.replace(/\.(xlsx|xls|xlsm|csv)$/i, '');
     const filename = `${baseName || 'ورقة العمل'} - معدّل.xlsx`;
     try {
@@ -1627,6 +1774,9 @@
     if (brands.length && !knownBrowser) {
       messages.push('هذه النافذة تعمل بمتصفح Chromium مدمج وقد لا تدعم خدمة التعرف على الكلام. شغّل <strong>Start.bat</strong> لفتح التطبيق في Chrome أو Edge.');
     }
+    if (typeof XLSX === 'undefined') {
+      messages.push('لم تُحمّل مكتبة Excel المحلية (vendor). ستُحمّل من الإنترنت تلقائيًا عند الاستيراد أو التصدير، ويُفضّل رفع مجلد <strong>vendor</strong> مع بقية الملفات.');
+    }
     if (messages.length) {
       el.envBanner.innerHTML = messages.map((message) => `<p>${message}</p>`).join('');
       el.envBanner.hidden = false;
@@ -1712,7 +1862,7 @@
       if (!tab || !importedWorkbook) return;
       activeWorkbookSheet = tab.dataset.sheet;
       activeWorkbookCell = '';
-      renderWorkbookSheet();
+      renderActiveWorkbookSheet();
     });
     el.workbookSheetWrap.addEventListener('click', (event) => {
       const cell = event.target.closest('[data-address]');
