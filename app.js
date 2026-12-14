@@ -692,12 +692,13 @@
     return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
-  function markConsumed(key, text, value) {
+  function markConsumed(key, text, value, state) {
     if (!key) return;
     consumedResults.set(key, {
       text: normalizedTranscript(text),
       value: value == null ? null : value,
       at: Date.now(),
+      state: state || 'final',
     });
     if (consumedResults.size > 80) {
       const oldest = consumedResults.keys().next().value;
@@ -709,12 +710,15 @@
     if (!key) return false;
     const consumed = consumedResults.get(key);
     if (!consumed) return false;
-    if (consumed.text === normalizedTranscript(text)) return true;
-    if (consumed.value != null) {
-      const value = N.parse(text, state.settings.lang);
-      if (value !== null && value === consumed.value) return true;
-    }
-    return false;
+    const matches = consumed.text === normalizedTranscript(text)
+      || (consumed.value != null && N.parse(text, state.settings.lang) === consumed.value);
+    if (!matches) return false;
+    // Chrome may reuse the same result index for the next utterance in the
+    // same continuous session. Only treat an echo as a duplicate within a
+    // short window; after that, the same number said again is a new entry
+    // (this was blocking the third repeated "1").
+    const age = Date.now() - consumed.at;
+    return consumed.state === 'interim' ? age <= 2500 : age <= 700;
   }
 
   function pickResultCandidate(result) {
@@ -823,7 +827,7 @@
     // Chrome sometimes leaves a complete utterance as "interim" indefinitely
     // in continuous mode. After a stable pause, accept it once; the later
     // final event for this same result index is then ignored above.
-    markConsumed(pending.key, pending.text, pending.value);
+    markConsumed(pending.key, pending.text, pending.value, 'interim');
     processTranscript(pending.text);
   }
 
@@ -837,6 +841,12 @@
   function handleInterimCandidate(candidate, key) {
     showLive(candidate.text, '');
     setPreview(candidate.value === undefined ? null : candidate.value);
+    // A fresh interim for this index after the previous utterance was
+    // already consumed means a new utterance reusing the index: start a
+    // new cycle instead of letting the duplicate guard block it.
+    if (!pendingInterim || pendingInterim.key !== key) {
+      consumedResults.delete(key);
+    }
     const signature = interimSignature(candidate);
     const sameStable = pendingInterim
       && pendingInterim.key === key
