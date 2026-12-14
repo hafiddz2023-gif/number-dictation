@@ -827,16 +827,46 @@
     processTranscript(pending.text);
   }
 
+  function interimSignature(candidate) {
+    if (candidate.value !== null && candidate.value !== undefined) {
+      return 'value:' + candidate.value;
+    }
+    return 'text:' + normalizedTranscript(candidate.text).replace(/[.\u061F!?]+$/u, '');
+  }
+
   function handleInterimCandidate(candidate, key) {
     showLive(candidate.text, '');
     setPreview(candidate.value === undefined ? null : candidate.value);
-    pendingInterim = { key, text: candidate.text, value: candidate.value };
+    const signature = interimSignature(candidate);
+    const sameStable = pendingInterim
+      && pendingInterim.key === key
+      && pendingInterim.signature === signature;
+    if (sameStable) {
+      // Recognition keeps revising the same value ("واحد" / "واحدة" /
+      // "واحد.") — that must not restart the stability countdown, or a
+      // short number such as 1 appears to hang while "01" is instant.
+      pendingInterim.text = candidate.text;
+      pendingInterim.value = candidate.value;
+      return;
+    }
+    pendingInterim = { key, text: candidate.text, value: candidate.value, signature };
     clearTimeout(interimCommitTimer);
     interimCommitTimer = null;
     if (candidate.value !== null && candidate.value !== undefined
       && Math.abs(candidate.value) <= N.MAX_ABS) {
-      interimCommitTimer = setTimeout(commitPendingInterim, 1500);
+      interimCommitTimer = setTimeout(commitPendingInterim, 1000);
     }
+  }
+
+  function onSpeechEnd() {
+    lastActivityAt = Date.now();
+    if (!wantListening || !pendingInterim || pendingInterim.value == null) return;
+    // A short, complete number ("واحد", "ثلاثة وعشرون") is safe to accept
+    // soon after speech stops; longer numbers keep the steadier delay.
+    const tokenCount = pendingInterim.text.trim().split(/\s+/).filter(Boolean).length;
+    if (tokenCount > 3) return;
+    clearTimeout(interimCommitTimer);
+    interimCommitTimer = setTimeout(commitPendingInterim, 400);
   }
 
   function onSpeechResult(event) {
@@ -981,6 +1011,7 @@
     recognition.onerror = onSpeechError;
     recognition.onsoundstart = () => { lastActivityAt = Date.now(); };
     recognition.onspeechstart = () => { lastActivityAt = Date.now(); };
+    recognition.onspeechend = onSpeechEnd;
     recognition.onend = () => {
       recognitionRunning = false;
       startPending = false;
