@@ -112,6 +112,14 @@ svg { display: block; }
 }
 
 .brand-text { min-width: 0; }
+.brand-teacher {
+  margin-bottom: 2px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--brand-strong);
+  white-space: nowrap;
+}
 .brand-text h1 {
   font-size: 1.18rem;
   font-weight: 800;
@@ -190,6 +198,12 @@ svg { display: block; }
   box-shadow: 0 8px 18px -10px rgba(15, 118, 110, 0.9);
 }
 .btn-primary:hover { background: linear-gradient(180deg, #0f9a8f, var(--brand-strong)); }
+.btn-gray {
+  background: linear-gradient(180deg, #7c8aa0, #64748b);
+  color: #fff;
+  box-shadow: 0 8px 18px -10px rgba(71, 85, 105, 0.8);
+}
+.btn-gray:hover { background: linear-gradient(180deg, #64748b, #475569); }
 .btn-ghost {
   color: var(--ink-soft);
   border-color: var(--line);
@@ -1304,6 +1318,7 @@ tr.is-new { animation: rowFlash 1.1s ease; }
   }
   .print-head h2 { font-size: 1.15rem; }
   .print-head p { margin-top: 3px; font-size: 0.78rem; color: var(--muted); }
+  .print-head .print-teacher { margin-top: 2px; font-size: 0.85rem; font-weight: 700; color: var(--brand-strong); }
   .print-brand {
     font-size: 1.25rem;
     font-weight: 800;
