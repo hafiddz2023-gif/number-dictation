@@ -311,8 +311,16 @@
 
   <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
 
-  <script src="vendor/xlsx.full.min.js"></script>
-  <script src="numbers.js"></script>
-  <script src="app.js"></script>
+  <script src="vendor/xlsx.full.min.js?v=20261214"></script>
+  <script>
+    // If the local SheetJS copy is missing/blocked (e.g. not uploaded to
+    // GitHub Pages), load it synchronously from the official CDN so the
+    // rest of the app always finds the XLSX global.
+    if (typeof XLSX === 'undefined') {
+      document.write('<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"><\/script>');
+    }
+  </script>
+  <script src="numbers.js?v=20261214"></script>
+  <script src="app.js?v=20261214"></script>
 </body>
 </html>
