@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>إملاء كشوف النقاط بصوتك — عربي / فرنسي</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f766e'/%3E%3Ctext x='32' y='43' font-size='30' font-family='Segoe UI,Arial' font-weight='700' fill='white' text-anchor='middle'%3E123%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">١٢٣</div>
+      <div class="brand-text">
+        <h1>إملاء كشوف النقاط بصوتك</h1>
+        <p>عربي · فرنسي — جداول Excel عمودية</p>
+      </div>
+    </div>
+    <div class="topbar-tools">
+      <span id="statusPill" class="status-pill is-idle"><span class="status-dot"></span><span id="statusText">جاهز</span></span>
+      <button id="btnImport" class="btn btn-ghost" type="button" title="استيراد جدول Excel">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <span>استيراد Excel</span>
+      </button>
+      <input id="importFile" type="file" accept=".xlsx,.xls,.csv" hidden>
+      <div class="export-wrap">
+        <button id="btnExport" class="btn btn-primary" type="button" aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span>تصدير Excel</span>
+          <svg viewBox="0 0 24 24" class="icon chevron" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="exportMenu" class="menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-export="answers">
+            <strong>تصدير مع الإجابات</strong>
+            <span>الرقم + الكتابة بالعربية + بالفرنسية</span>
+          </button>
+          <button type="button" role="menuitem" data-export="questions">
+            <strong>ورقة الإملاء (أرقام فقط)</strong>
+            <span>عمود الأرقام مع أعمدة كتابة فارغة</span>
+          </button>
+          <button type="button" role="menuitem" data-export="csv">
+            <strong>تصدير CSV</strong>
+            <span>يفتح في Excel وأي برنامج جداول</span>
+          </button>
+        </div>
+      </div>
+      <button id="btnPrint" class="btn btn-ghost" type="button" title="طباعة الجدول">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v6H7z"/></svg>
+        <span>طباعة</span>
+      </button>
+      <button id="btnSettings" class="btn btn-ghost icon-only" type="button" title="الإعدادات" aria-label="الإعدادات">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M12 15.5A3.5 3.5 0 1 0 12 8.5a3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06A2 2 0 1 1 7.03 4.1l.06.06A1.7 1.7 0 0 0 8.96 4.5H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c0 .69.4 1.31 1.55 1.55H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg>
+      </button>
+      <button id="btnHelp" class="btn btn-ghost icon-only" type="button" title="كيف يعمل؟" aria-label="مساعدة">
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M9.1 9a3 3 0 1 1 5.3 2c-.8.7-1.4 1.2-1.4 2.5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div id="envBanner" class="banner" hidden></div>
+
+  <main class="app-main">
+    <aside class="sidebar">
+      <section class="card listen-card">
+        <div class="card-head">
+          <h2>لوحة الإملاء</h2>
+          <span id="liveBadge" class="live-badge" hidden><span></span> مباشر</span>
+        </div>
+
+        <div class="lang-switch" role="group" aria-label="لغة الإملاء">
+          <button id="langAr" class="lang-btn is-active" data-lang="ar" type="button"><span class="lang-chip">ع</span> العربية</button>
+          <button id="langFr" class="lang-btn" data-lang="fr" type="button"><span class="lang-chip">Fr</span> Français</button>
+        </div>
+
+        <label class="field-label" for="dialect">اللهجة / اللغة</label>
+        <select id="dialect" class="select" aria-label="لهجة التعرف على الكلام"></select>
+
+        <div class="mic-wrap">
+          <button id="btnMic" class="mic-btn" type="button" aria-pressed="false" aria-label="بدء الإملاء">
+            <svg viewBox="0 0 24 24" class="mic-icon" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7"/></svg>
+          </button>
+          <div class="mic-caption">
+            <strong id="micLabel">ابدأ الإملاء</strong>
+            <span>ثم انطق رقمًا واحدًا في كل مرة</span>
+          </div>
+        </div>
+
+        <div class="live-box">
+          <span class="live-label">آخر ما سُمع</span>
+          <div id="liveText" class="live-text" dir="auto">—</div>
+        </div>
+
+        <div id="preview" class="preview" hidden>
+          <div class="preview-num" id="pvNum">—</div>
+          <div class="preview-row"><span class="preview-tag">ع</span><div id="pvAr" dir="rtl"></div></div>
+          <div class="preview-row"><span class="preview-tag fr">Fr</span><div id="pvFr" dir="ltr"></div></div>
+        </div>
+
+        <p class="hint" id="hintText">مثال: «ثلاثة وعشرون» — توقف لحظة بعد كل رقم.</p>
+        <p class="net-note">
+          <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+          التعرف على الكلام يعمل في Chrome أو Edge ويحتاج اتصالًا بالإنترنت.
+        </p>
+      </section>
+
+      <section class="card examples-card">
+        <h3>أمثلة سريعة</h3>
+        <div class="examples">
+          <button type="button" class="example" data-num="23"><span class="example-num">٢٣</span><span class="example-words">ثلاثة وعشرون · vingt-trois</span></button>
+          <button type="button" class="example" data-num="105"><span class="example-num">١٠٥</span><span class="example-words">مئة وخمسة · cent cinq</span></button>
+          <button type="button" class="example" data-num="1999"><span class="example-num">١٩٩٩</span><span class="example-words">ألف وتسعمئة وتسعة وتسعون · mille neuf cent quatre-vingt-dix-neuf</span></button>
+        </div>
+        <p class="small">اضغط مثالًا لإضافته إلى الجدول.</p>
+      </section>
+    </aside>
+
+    <section class="sheet-card">
+      <div class="print-head">
+        <div>
+          <h2>إملاء كشوف النقاط بصوتك — عربي / فرنسي</h2>
+          <p id="printMeta"></p>
+        </div>
+        <div class="print-brand">١٢٣</div>
+      </div>
+
+      <div class="sheet-head">
+        <div class="sheet-title">
+          <h2>جدول الإملاء</h2>
+          <div class="sheet-meta">
+            <span class="count-badge" id="rowCount">0 صف</span>
+            <span class="last-num" id="lastNum" hidden>آخر رقم: —</span>
+          </div>
+        </div>
+        <div class="sheet-actions">
+          <button id="btnUndo" class="btn btn-soft" type="button" disabled>
+            <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+            تراجع
+          </button>
+          <button id="btnClear" class="btn btn-soft danger" type="button" disabled>
+            <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+            مسح الكل
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap" id="tableWrap">
+        <table class="sheet-table">
+          <thead>
+            <tr>
+              <th class="col-idx">م</th>
+              <th class="col-num">الرقم</th>
+              <th class="col-ar">بالعربية</th>
+              <th class="col-fr">بالفرنسية</th>
+              <th id="colRaw" class="col-raw" hidden>النص المسموع</th>
+              <th class="col-act"><span class="sr-only">إجراءات</span></th>
+            </tr>
+          </thead>
+          <tbody id="rowsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="sheet-foot">
+        <span>تتم الإضافة من أعلى إلى أسفل — عموديًا حسب العمود.</span>
+        <span id="saveNote" class="save-note">يُحفظ تلقائيًا في هذا المتصفح</span>
+      </div>
+    </section>
+  </main>
+
+  <section id="workbookView" class="workbook-view" hidden>
+    <header class="workbook-toolbar">
+      <div class="workbook-title">
+        <h2 id="workbookFileName">ملف Excel</h2>
+        <span id="workbookCellStatus">انقر خلية، ثم استخدم الأسهم · ↑↓ صفوف · ←→ أعمدة · Enter للصف التالي</span>
+      </div>
+      <div class="workbook-tools">
+        <button id="workbookLangAr" class="btn btn-ghost" type="button" title="لغة التعرف على الكلام: العربية">العربية</button>
+        <button id="workbookLangFr" class="btn btn-ghost" type="button" title="Langue de reconnaissance vocale : français">Français</button>
+        <button id="workbookMic" class="btn btn-primary" type="button">ابدأ الإملاء</button>
+        <button id="workbookSave" class="btn btn-soft" type="button">حفظ ملف Excel</button>
+        <button id="workbookClose" class="btn btn-ghost" type="button">عودة</button>
+      </div>
+    </header>
+    <nav id="workbookTabs" class="workbook-tabs" aria-label="أوراق العمل"></nav>
+    <div id="workbookSheetWrap" class="workbook-sheet-wrap">
+      <div id="workbookSheet" class="workbook-sheet"></div>
+    </div>
+  </section>
+
+  <!-- dialogs -->
+
+  <dialog id="settingsDialog" class="dialog">
+    <form method="dialog" class="dialog-form">
+      <header class="dialog-head">
+        <h2>الإعدادات</h2>
+        <button class="icon-btn" value="close" aria-label="إغلاق" title="إغلاق">✕</button>
+      </header>
+      <div class="dialog-body">
+        <section class="settings-section">
+          <h3>الأعمدة التي تُكتب تلقائيًا</h3>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="setFillAr" checked><span>الكتابة بالعربية</span></label>
+            <label class="check"><input type="checkbox" id="setFillFr" checked><span>الكتابة بالفرنسية</span></label>
+          </div>
+          <p class="small">تُطبَّق على الإدخالات الجديدة. يمكنك توليد الأعمدة الفارغة للصفوف الحالية.</p>
+          <button type="button" id="btnRegenerate" class="btn btn-soft">توليد الأعمدة الفارغة للصفوف الحالية</button>
+        </section>
+
+        <section class="settings-section">
+          <h3>السلوك</h3>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="setBeep" checked><span>نغمة تأكيد عند إضافة رقم</span></label>
+            <label class="check"><input type="checkbox" id="setAutoSpeak"><span>نطق الرقم بعد إضافته <em>(استخدم سماعات لتجنّب الصدى)</em></span></label>
+            <label class="check"><input type="checkbox" id="setShowRaw"><span>إظهار عمود «النص المسموع»</span></label>
+            <label class="check"><input type="checkbox" id="setVoiceUndo" checked><span>السماح بأمر «تراجع» صوتيًا</span></label>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <h3>إضافة أرقام بدون ميكروفون</h3>
+          <div class="inline-form">
+            <input id="manualInput" class="input" placeholder="مثال: 23 أو ثلاثة وعشرون أو vingt-trois" autocomplete="off">
+            <button type="button" id="btnManualAdd" class="btn btn-soft">أضف</button>
+          </div>
+          <div class="range-grid">
+            <label>من <input id="genFrom" class="input" type="number" value="1" min="-999999999999" max="999999999999"></label>
+            <label>إلى <input id="genTo" class="input" type="number" value="20" min="-999999999999" max="999999999999"></label>
+            <label>الخطوة <input id="genStep" class="input" type="number" value="1" min="1" max="1000000"></label>
+          </div>
+          <div class="inline-actions">
+            <button type="button" id="btnGenerate" class="btn btn-soft">أضف النطاق</button>
+            <button type="button" id="btnRandom" class="btn btn-soft">١٠ أرقام عشوائية</button>
+          </div>
+          <p class="small">الحد الأقصى ٥٠٠ صف في المرة الواحدة.</p>
+        </section>
+
+        <section class="settings-section danger-zone">
+          <h3>البيانات</h3>
+          <button type="button" id="btnClear2" class="btn btn-soft danger">مسح كل الصفوف</button>
+          <p class="small">تُحفظ الصفوف والإعدادات في هذا المتصفح فقط، ولا تُرسل إلى أي خادم.</p>
+        </section>
+      </div>
+      <footer class="dialog-foot">
+        <button class="btn btn-primary" value="close">تم</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="helpDialog" class="dialog">
+    <form method="dialog" class="dialog-form">
+      <header class="dialog-head">
+        <h2>كيف يعمل التطبيق؟</h2>
+        <button class="icon-btn" value="close" aria-label="إغلاق" title="إغلاق">✕</button>
+      </header>
+      <div class="dialog-body help-body">
+        <ol class="steps">
+          <li><strong>اختر اللغة واللهجة</strong><span>العربية أو الفرنسية، واختر لهجة قريبة من نطقك.</span></li>
+          <li><strong>اضغط «ابدأ الإملاء»</strong><span>واسمح باستخدام الميكروفون عندما يسأل المتصفح.</span></li>
+          <li><strong>انطق رقمًا واحدًا ثم توقف لحظة</strong><span>سيُضاف الرقم تلقائيًا أسفل الجدول مع كتابته بالعربية والفرنسية.</span></li>
+          <li><strong>افتح ملف Excel أو CSV</strong><span>تظهر ورقة العمل كما في الملف، ويمكن التبديل بين أوراق المصنف.</span></li>
+          <li><strong>عدّل وأملِ في الخلايا</strong><span>انقر أي خلية لتحديدها أو تعديلها؛ يكتب الإملاء الرقم فيها ثم ينتقل إلى الخلية التي تحتها. وتنتقل بين الخلايا بالأسهم: ↑↓ للصفوف، و←→ للأعمدة، وEnter للصف التالي.</span></li>
+          <li><strong>بدّل اللغة عند الحاجة</strong><span>يمكنك إملاء أرقام عربية ثم فرنسية في نفس الجدول.</span></li>
+          <li><strong>صدّر إلى Excel</strong><span>«مع الإجابات» أو «ورقة الإملاء» بأرقام فقط ليكتبها التلاميذ.</span></li>
+        </ol>
+
+        <div class="callout">
+          <h3>المتطلبات</h3>
+          <ul>
+            <li>متصفح Chrome أو Edge (Firefox لا يدعم التعرف على الكلام).</li>
+            <li>اتصال بالإنترنت، لأن المتصفح يرسل الصوت إلى خدمة التعرف على الكلام.</li>
+            <li>ميكروفون يعمل، مع السماح للموقع باستخدامه.</li>
+          </ul>
+        </div>
+
+        <div class="callout">
+          <h3>نصائح لنطق مفهوم</h3>
+          <ul>
+            <li>رقم واحد في كل مرة، مع توقف قصير بين الأرقام.</li>
+            <li>لا تقل «رقم…» أو «العدد…»؛ فقط الرقم.</li>
+            <li>يمكنك تصحيح أي خلية بالنقر عليها وتعديلها.</li>
+            <li>أمثلة: ٢٣ ← «ثلاثة وعشرون» / «vingt-trois»، ١٠٥ ← «مئة وخمسة» / «cent cinq».</li>
+          </ul>
+        </div>
+
+        <div class="callout privacy">
+          <h3>الخصوصية</h3>
+          <p>لا يُخزَّن صوتك في التطبيق. يتولى المتصفح التعرف على الكلام عبر خدمته السحابية، بينما تبقى الصفوف والإعدادات محفوظة في متصفحك فقط.</p>
+        </div>
+      </div>
+      <footer class="dialog-foot">
+        <button class="btn btn-primary" value="close">فهمت</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="clearDialog" class="dialog dialog-sm">
+    <form method="dialog" class="dialog-form">
+      <div class="dialog-body confirm-body">
+        <div class="confirm-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg>
+        </div>
+        <h2>مسح كل الصفوف؟</h2>
+        <p id="clearText">لا يمكن التراجع عن هذه الخطوة.</p>
+      </div>
+      <footer class="dialog-foot split">
+        <button class="btn btn-soft" value="cancel">إلغاء</button>
+        <button class="btn btn-danger" value="confirm">نعم، امسح</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="numbers.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
