@@ -676,6 +676,7 @@
   let restartAttempts = 0;
   let networkFailures = 0;
   let recognitionSession = 0;
+  let announceReady = false;
   let sessionStartedAt = 0;
   let lastActivityAt = 0;
   let pendingInterim = null;
@@ -872,6 +873,7 @@
 
   function stopListeningIntent() {
     wantListening = false;
+    announceReady = false;
     clearRecognitionTimers();
     pendingInterim = null;
     recognitionRunning = false;
@@ -964,10 +966,16 @@
       recognitionSession += 1;
       sessionStartedAt = Date.now();
       lastActivityAt = sessionStartedAt;
-      pendingInterim = null;
-      clearTimeout(interimCommitTimer);
-      interimCommitTimer = null;
-      if (wantListening) setListeningUI(true);
+      // Do not discard a pending interim here: on a cold start the first
+      // utterance (often the first cell's 1) can arrive just before this
+      // event, and clearing it would silently lose that number.
+      if (wantListening) {
+        setListeningUI(true);
+        if (announceReady) {
+          announceReady = false;
+          if (state.settings.beep) beep(true);
+        }
+      }
     };
     recognition.onresult = onSpeechResult;
     recognition.onerror = onSpeechError;
@@ -1038,12 +1046,16 @@
       return;
     }
     wantListening = true;
+    announceReady = true;
     requestStart();
-    setListeningUI(true);
+    // The engine is not actually listening until its start event fires;
+    // say so (and beep when ready) so a quick first number is not clipped.
+    setStatus('listening', 'جارٍ بدء الميكروفون…');
   }
 
   function stopListening() {
     wantListening = false;
+    announceReady = false;
     clearRecognitionTimers();
     pendingInterim = null;
     if (recognition) {
