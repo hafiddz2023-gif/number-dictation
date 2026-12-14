@@ -864,7 +864,11 @@
     interimCommitTimer = null;
     if (candidate.value !== null && candidate.value !== undefined
       && Math.abs(candidate.value) <= N.MAX_ABS) {
-      interimCommitTimer = setTimeout(commitPendingInterim, 1000);
+      // Keep the gap between spoken numbers as small as possible: short
+      // numbers (grades) commit after a brief stable pause, longer ones
+      // keep a steadier delay so a mid-number pause cannot split them.
+      const tokenCount = candidate.text.trim().split(/\s+/).filter(Boolean).length;
+      interimCommitTimer = setTimeout(commitPendingInterim, tokenCount <= 3 ? 450 : 900);
     }
   }
 
@@ -876,7 +880,7 @@
     const tokenCount = pendingInterim.text.trim().split(/\s+/).filter(Boolean).length;
     if (tokenCount > 3) return;
     clearTimeout(interimCommitTimer);
-    interimCommitTimer = setTimeout(commitPendingInterim, 400);
+    interimCommitTimer = setTimeout(commitPendingInterim, 180);
   }
 
   function onSpeechResult(event) {
@@ -951,7 +955,7 @@
     if (error === 'no-speech' || error === 'aborted') {
       // The engine normally follows with `end`; schedule a backup restart
       // in case it does not, so listening never silently hangs.
-      if (wantListening) scheduleRestart(error === 'aborted' ? 250 : 600);
+      if (wantListening) scheduleRestart(error === 'aborted' ? 100 : 300);
       return;
     }
     if (error === 'not-allowed' || error === 'service-not-allowed') {
@@ -1031,7 +1035,7 @@
         setListeningUI(false);
         return;
       }
-      scheduleRestart(180);
+      scheduleRestart(60);
     };
     return recognition;
   }
@@ -1116,7 +1120,7 @@
     recognitionRunning = false;
     startPending = false;
     try { recognition.abort(); } catch (error) { /* noop */ }
-    scheduleRestart(220);
+    scheduleRestart(80);
   }
 
   function toggleListening() {
