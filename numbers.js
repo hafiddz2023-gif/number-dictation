@@ -53,7 +53,7 @@ const Numbers = (function () {
 
   const AR_NUMBERS = {
     'صفر': 0,
-    'واحد': 1, 'واحدا': 1, 'واحده': 1, 'احد': 1,
+    'واحد': 1, 'واحدا': 1, 'واحده': 1, 'احد': 1, 'وحد': 1, 'وحده': 1,
     'اثنان': 2, 'اثنين': 2, 'اثنتان': 2, 'اثنتين': 2, 'اثنا': 2, 'اثني': 2,
     'ثلاث': 3, 'ثلاثه': 3, 'تلات': 3, 'تلاته': 3,
     'اربع': 4, 'اربعه': 4,
@@ -232,7 +232,8 @@ const Numbers = (function () {
   function parseArabicWords(raw) {
     const normalized = normalizeArabic(raw);
     if (!normalized) return null;
-    let tokens = normalized.split(/\s+/).filter(Boolean);
+    // Recognition often ends a one-word utterance with a period ("واحد.").
+    let tokens = normalized.split(/\s+/).map((t) => t.replace(/\.+$/, '')).filter(Boolean);
     let negative = false;
     if (tokens.length > 1 && AR_NEGATIVE.has(tokens[0])) {
       negative = true;
@@ -319,7 +320,7 @@ const Numbers = (function () {
     let normalized = normalizeFrench(raw);
     if (!normalized) return null;
     normalized = normalized.replace(/quatre vingts?/g, 'quatrevingt');
-    let tokens = normalized.split(/\s+/).filter(Boolean);
+    let tokens = normalized.split(/\s+/).map((t) => t.replace(/\.+$/, '')).filter(Boolean);
     let negative = false;
     if (tokens.length > 1 && FR_NEGATIVE.has(tokens[0])) {
       negative = true;
