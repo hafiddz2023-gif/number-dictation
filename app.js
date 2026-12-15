@@ -671,6 +671,8 @@
   let restartTimer = null;
   let startVerifyTimer = null;
   let interimCommitTimer = null;
+  let finalCommitTimer = null;
+  let pendingFinal = null;
   let recognitionRunning = false;
   let startPending = false;
   let restartAttempts = 0;
@@ -680,9 +682,11 @@
   let sessionStartedAt = 0;
   let lastActivityAt = 0;
   let pendingInterim = null;
+  let suppressedInterim = null;
   let watchdogTimer = null;
   const consumedResults = new Map();
   let lastFinal = { text: '', at: 0 };
+  let lastAcceptedSpeech = { text: '', value: null, at: 0 };
 
   function resultKey(index) {
     return recognitionSession + ':' + index;
@@ -706,19 +710,23 @@
     }
   }
 
+  function consumedMatches(consumed, text) {
+    if (consumed.text === normalizedTranscript(text)) return true;
+    return consumed.value != null
+      && N.parse(text, state.settings.lang) === consumed.value;
+  }
+
   function isConsumed(key, text) {
     if (!key) return false;
     const consumed = consumedResults.get(key);
     if (!consumed) return false;
-    const matches = consumed.text === normalizedTranscript(text)
-      || (consumed.value != null && N.parse(text, state.settings.lang) === consumed.value);
-    if (!matches) return false;
+    if (!consumedMatches(consumed, text)) return false;
     // Chrome may reuse the same result index for the next utterance in the
     // same continuous session. Only treat an echo as a duplicate within a
     // short window; after that, the same number said again is a new entry
     // (this was blocking the third repeated "1").
     const age = Date.now() - consumed.at;
-    return consumed.state === 'interim' ? age <= 2500 : age <= 700;
+    return consumed.state === 'interim' ? age <= 2400 : age <= 900;
   }
 
   function pickResultCandidate(result) {
@@ -746,6 +754,31 @@
       || ['undo', 'annuler', 'retour', 'effacer'].includes(fr);
   }
 
+  function splitRepeatedPhrase(segment) {
+    const tokens = segment.trim().split(/\s+/).filter(Boolean);
+    if (tokens.length < 2) return [segment];
+    for (let unit = 1; unit <= Math.floor(tokens.length / 2); unit += 1) {
+      if (tokens.length % unit !== 0) continue;
+      const parts = [];
+      let identical = true;
+      for (let i = 0; i < tokens.length; i += unit) {
+        const chunk = tokens.slice(i, i + unit).join(' ');
+        if (i === 0) {
+          parts.push(chunk);
+        } else if (normalizedTranscript(chunk) !== normalizedTranscript(parts[0])) {
+          identical = false;
+          break;
+        } else {
+          parts.push(chunk);
+        }
+      }
+      if (!identical) continue;
+      const value = N.parse(parts[0], state.settings.lang);
+      if (value !== null && Math.abs(value) <= N.MAX_ABS) return parts;
+    }
+    return [segment];
+  }
+
   function processTranscript(transcript) {
     const clean = transcript.replace(/\s+/g, ' ').trim();
     if (!clean) return 0;
@@ -770,6 +803,9 @@
     if (!segments) {
       segments = clean.split(/[،,;؛|\n]+/).map((part) => part.trim()).filter(Boolean);
     }
+    // Recognition may merge two quickly spoken identical numbers into one
+    // phrase ("واحد واحد"); that is two entries, not their sum.
+    segments = segments.flatMap((segment) => splitRepeatedPhrase(segment));
 
     let added = 0;
     let lastValue = null;
@@ -810,25 +846,70 @@
     const clean = transcript.replace(/\s+/g, ' ').trim();
     if (!clean) return false;
     if (isConsumed(key, clean)) return false;
+    const value = N.parse(clean, state.settings.lang);
+    const ar = N.normalizeArabic(clean);
+    const looksLikePartialTeen = /(?:^| )(?:احد|اثنان|اثنا|اثنين|ثلاثه|اربعه|خمسه|سته|سبعه|ثمانيه|تسعه)? ?(?:عشر|تاشر|طاشر)$/u.test(ar)
+      && !N.normalizeArabic(clean).split(/\s+/).some((token) => N.normalizeArabic(token) === 'نصف');
+    if (looksLikePartialTeen) {
+      clearTimeout(finalCommitTimer);
+      pendingFinal = { text: clean, key };
+      finalCommitTimer = setTimeout(() => {
+        const held = pendingFinal;
+        pendingFinal = null;
+        finalCommitTimer = null;
+        if (!held || !wantListening) return;
+        handleFinalTranscriptImmediate(held.text, held.key);
+      }, 2200);
+      showLive(clean, '');
+      setPreview(value);
+      return false;
+    }
+    clearTimeout(finalCommitTimer);
+    pendingFinal = null;
+    return handleFinalTranscriptImmediate(clean, key);
+  }
+
+  function handleFinalTranscriptImmediate(clean, key) {
+    if (!clean) return false;
+    if (isConsumed(key, clean)) return false;
+    const value = N.parse(clean, state.settings.lang);
+    if (value != null
+      && lastAcceptedSpeech.value === value
+      && Date.now() - lastAcceptedSpeech.at < 1800) {
+      return false;
+    }
     const now = Date.now();
-    if (!key && clean === lastFinal.text && now - lastFinal.at < 900) return false;
+    if (!key && clean === lastFinal.text && now - lastFinal.at < 1800) return false;
     lastFinal = { text: clean, at: now };
     const added = processTranscript(clean) > 0;
+    if (added) lastAcceptedSpeech = { text: clean, value, at: Date.now() };
     markConsumed(key, clean, N.parse(clean, state.settings.lang));
     return added;
   }
 
   function commitPendingInterim() {
+    clearTimeout(interimCommitTimer);
     interimCommitTimer = null;
     const pending = pendingInterim;
     pendingInterim = null;
+    suppressedInterim = null;
     if (!wantListening || !pending || pending.value == null) return;
-    if (isConsumed(pending.key, pending.text)) return;
+    if (lastAcceptedSpeech.value === pending.value
+      && Date.now() - lastAcceptedSpeech.at < 1800) {
+      markConsumed(pending.key, pending.text, pending.value, 'interim');
+      return;
+    }
     // Chrome sometimes leaves a complete utterance as "interim" indefinitely
     // in continuous mode. After a stable pause, accept it once; the later
     // final event for this same result index is then ignored above.
     markConsumed(pending.key, pending.text, pending.value, 'interim');
-    processTranscript(pending.text);
+    if (processTranscript(pending.text) > 0) {
+      lastAcceptedSpeech = {
+        text: pending.text,
+        value: pending.value,
+        at: Date.now(),
+      };
+    }
   }
 
   function interimSignature(candidate) {
@@ -838,13 +919,24 @@
     return 'text:' + normalizedTranscript(candidate.text).replace(/[.\u061F!?]+$/u, '');
   }
 
+  function needsLongInterimStability(text) {
+    const ar = N.normalizeArabic(text);
+    const fr = N.normalizeFrench(text);
+    return /(?:عشر|نصف|نص|تاش)/u.test(ar)
+      || /(?:dix|demi|moitie)/u.test(fr);
+  }
+
   function handleInterimCandidate(candidate, key) {
     showLive(candidate.text, '');
     setPreview(candidate.value === undefined ? null : candidate.value);
-    // A fresh interim for this index after the previous utterance was
-    // already consumed means a new utterance reusing the index: start a
-    // new cycle instead of letting the duplicate guard block it.
+    // An interim arriving after speech-end but before the fast commit is
+    // a revision of the same utterance, not the next number; only a fresh
+    // interim after the previous utterance was consumed (pending cleared)
+    // or on a different index starts a new cycle.
     if (!pendingInterim || pendingInterim.key !== key) {
+      // A fresh interim for this index after the previous utterance was
+      // already consumed means a new utterance reusing the index: start a
+      // new cycle instead of letting the duplicate guard block it.
       consumedResults.delete(key);
     }
     const signature = interimSignature(candidate);
@@ -868,19 +960,25 @@
       // numbers (grades) commit after a brief stable pause, longer ones
       // keep a steadier delay so a mid-number pause cannot split them.
       const tokenCount = candidate.text.trim().split(/\s+/).filter(Boolean).length;
-      interimCommitTimer = setTimeout(commitPendingInterim, tokenCount <= 3 ? 450 : 900);
+      const delay = needsLongInterimStability(candidate.text)
+        ? 2200
+        : (tokenCount <= 3 ? 900 : 1800);
+      interimCommitTimer = setTimeout(commitPendingInterim, delay);
     }
   }
 
   function onSpeechEnd() {
     lastActivityAt = Date.now();
-    if (!wantListening || !pendingInterim || pendingInterim.value == null) return;
+    if (!wantListening) return;
+    if (!pendingInterim || pendingInterim.value == null) return;
     // A short, complete number ("واحد", "ثلاثة وعشرون") is safe to accept
     // soon after speech stops; longer numbers keep the steadier delay.
     const tokenCount = pendingInterim.text.trim().split(/\s+/).filter(Boolean).length;
     if (tokenCount > 3) return;
+    pendingInterim.ended = true;
     clearTimeout(interimCommitTimer);
-    interimCommitTimer = setTimeout(commitPendingInterim, 180);
+    const delay = needsLongInterimStability(pendingInterim.text) ? 2200 : 900;
+    interimCommitTimer = setTimeout(commitPendingInterim, delay);
   }
 
   function onSpeechResult(event) {
@@ -897,6 +995,7 @@
         clearTimeout(interimCommitTimer);
         interimCommitTimer = null;
         if (pendingInterim && pendingInterim.key === key) pendingInterim = null;
+        if (suppressedInterim && suppressedInterim.key === key) suppressedInterim = null;
         handleFinalTranscript(candidate.text, key);
       } else {
         interimText += (interimText ? ' ' : '') + candidate.text;
@@ -909,6 +1008,9 @@
   function clearRecognitionTimers() {
     clearTimeout(restartTimer);
     restartTimer = null;
+    clearTimeout(finalCommitTimer);
+    finalCommitTimer = null;
+    pendingFinal = null;
     clearTimeout(startVerifyTimer);
     startVerifyTimer = null;
     clearTimeout(interimCommitTimer);
@@ -920,6 +1022,8 @@
     announceReady = false;
     clearRecognitionTimers();
     pendingInterim = null;
+    suppressedInterim = null;
+    lastAcceptedSpeech = { text: '', value: null, at: 0 };
     recognitionRunning = false;
     startPending = false;
     setListeningUI(false);
@@ -1103,6 +1207,8 @@
     announceReady = false;
     clearRecognitionTimers();
     pendingInterim = null;
+    suppressedInterim = null;
+    lastAcceptedSpeech = { text: '', value: null, at: 0 };
     if (recognition) {
       try { recognition.stop(); } catch (error) {
         try { recognition.abort(); } catch (abortError) { /* noop */ }

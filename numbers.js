@@ -54,12 +54,20 @@ const Numbers = (function () {
   const AR_NUMBERS = {
     'صفر': 0,
     'واحد': 1, 'واحدا': 1, 'واحده': 1, 'احد': 1, 'وحد': 1, 'وحده': 1,
+    'اول': 1,
     'اثنان': 2, 'اثنين': 2, 'اثنتان': 2, 'اثنتين': 2, 'اثنا': 2, 'اثني': 2,
     'ثلاث': 3, 'ثلاثه': 3, 'تلات': 3, 'تلاته': 3,
     'اربع': 4, 'اربعه': 4,
     'خمس': 5, 'خمسه': 5,
     'ست': 6, 'سته': 6,
     'سبع': 7, 'سبعه': 7,
+    'تلاتاشر': 13, 'تلاتاشره': 13,
+    'اربعتاشر': 14, 'اربعتاشره': 14,
+    'خمستاشر': 15, 'خمستاشره': 15,
+    'ستاشر': 16, 'ستاشره': 16,
+    'سبعتاشر': 17, 'سبعتاشره': 17, 'سبعطاش': 17, 'سبعطاشره': 17,
+    'تمنطاشر': 18, 'تمنطاشره': 18, 'تمانطاشر': 18, 'تمانطاشره': 18,
+    'تسعتاشر': 19, 'تسعتاشره': 19,
     'ثمان': 8, 'ثمانيه': 8, 'تمن': 8, 'تمنه': 8, 'تمان': 8, 'تمانين': 8,
     'تمانيه': 8, 'تمانه': 8,
     'تسع': 9, 'تسعه': 9,
@@ -134,6 +142,15 @@ const Numbers = (function () {
   function parseDigits(raw) {
     let s = latinDigits(raw).trim();
     s = s.replace(/[−–—]/g, '-').replace(/[\u00a0\u202f]/g, ' ');
+    // Dictation numbers such as 12:30 represent 12.5, not a clock time.
+    const clockLike = s.match(/^([+-]?)(\d{1,12}):([0-5]\d)$/);
+    if (clockLike) {
+      const whole = Number(clockLike[2]);
+      const minutes = Number(clockLike[3]);
+      const value = round6((clockLike[1] === '-' ? -1 : 1)
+        * (whole + (minutes / 60)));
+      return value;
+    }
     // Thousands separators written as spaces or apostrophes: 1 250 / 1'250.
     s = s.replace(/(\d)['\u2019\u02bc ](?=\d{3}(?!\d))/g, '$1');
     // English-style grouping: 1,250 / 1,234.5 (comma between 3-digit groups).
